@@ -1,0 +1,44 @@
+// Starlight Salvage — tuning constants. One place for every number the
+// balance depends on, so a wave or a pickup value changes in one line.
+export const CONFIG = {
+  width: 1280,
+  height: 800,
+  // Player skiff
+  playerRadius: 16,
+  playerAccel: 2600,
+  playerMaxSpeed: 340,
+  playerDrag: 2.6,
+  startLives: 3,
+  // Dash: quick burst, brief invulnerability, cooldown shown on the HUD.
+  dashSpeed: 900,
+  dashTime: 0.16,
+  dashCooldown: 1.6,
+  dashInvuln: 0.35,
+  // Pulse blast (mouse click): clears mines in a radius, limited charges.
+  pulseRadius: 150,
+  pulseChargesMax: 3,
+  pulseRechargeShards: 6, // every N shards collected restores one charge
+  // Pickups
+  shardRadius: 11,
+  shardBaseScore: 50,
+  supernovaScore: 500,
+  supernovaChance: 0.14,
+  comboWindow: 3.0, // seconds between pickups to keep the multiplier
+  comboMax: 8,
+  // Hazards
+  mineRadius: 18,
+  mineScore: 25, // points for clearing a mine with a pulse
+  wraithRadius: 20,
+  wraithBaseSpeed: 95,
+  // Waves: shards to collect, mines and wraiths added per wave.
+  baseShards: 7,
+  shardsPerWave: 2,
+  baseMines: 4,
+  minesPerWave: 2,
+  baseWraiths: 1,
+  wraithsPerWave: 1,
+  waveClearBonus: 250,
+  // Timing
+  hitInvuln: 1.6,
+  shakeDecay: 6,
+};
