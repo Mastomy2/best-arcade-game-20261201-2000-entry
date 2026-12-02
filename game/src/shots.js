@@ -24,6 +24,7 @@ export const SHOTS = {
   // scattered, HUD full.
   cover: (world, rng) => {
     stagePlay(world, rng, { score: 42650, wave: 5, lives: 3, combo: 8, pulse: 2, collected: 87, best: 42650 });
+    world.waveCollected = 12;
     world.player.x = 640; world.player.y = 430;
     world.player.angle = -0.5;
     world.player.thrust = 1;
@@ -37,6 +38,10 @@ export const SHOTS = {
     world.wraiths.push({ x: 430, y: 520, r: 20, speed: 120, color: '#a06bff', phase: 1.0, wobble: 1.0 });
     world.mines.push({ x: 760, y: 610, r: 18, phase: 0.8, vx: 10, vy: -8 });
     world.mines.push({ x: 1010, y: 380, r: 18, phase: 2.4, vx: -12, vy: 6 });
+    // Boss (auto-spawned by startWave for wave 5): show it already cracked
+    // once, so the HP bar reads 2/3, placed lower-right clear of the
+    // +5000 float and the DOUBLE ring.
+    if (world.boss) { world.boss.hp = 2; world.boss.x = 900; world.boss.y = 480; }
     world.banner = 'WAVE 5';
     world.bannerSub = `${world.shards.length} shards · ${world.mines.length} mines · ${world.wraiths.length} wraiths`;
     world.bannerT = 5;
@@ -46,6 +51,7 @@ export const SHOTS = {
   // power-up in view, one mine, the loop visible in the HUD.
   play: (world, rng) => {
     stagePlay(world, rng, { score: 1250, wave: 2, lives: 3, combo: 4, pulse: 3, collected: 9, best: 1250 });
+    world.waveCollected = 3;
     world.player.x = 420; world.player.y = 520;
     world.player.angle = -0.9;
     world.player.thrust = 1;
@@ -70,6 +76,8 @@ export const SHOTS = {
   // Game over: final score, wave reached and best, with the restart prompt.
   gameover: (world, rng) => {
     stagePlay(world, rng, { score: 38900, wave: 5, lives: 0, combo: 0, pulse: 1, collected: 87, best: 38900 });
+    world.bestCombo = 8;
+    world.minesCleared = 3;
     world.phase = PHASES.OVER;
     world.bannerT = 0;
     world.wraiths.push({ x: 640, y: 430, r: 20, speed: 130, color: '#ff4d6d', phase: 0.5, wobble: 1.2 });
