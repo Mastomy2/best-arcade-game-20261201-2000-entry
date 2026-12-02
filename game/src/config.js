@@ -21,6 +21,11 @@ export const CONFIG = {
   // Power-ups: one spawns each wave — MAGNET pulls shards in for 8s,
   // SHIELD blocks the next hit, DOUBLE pays 2x score for 10s.
   powerupDuration: { magnet: 8, double: 10 },
+  // Boss: a huge gold-veined MOTHERLODE asteroid every 5th wave — 3 pulse
+  // hits to crack, pays 1500 × combo and drops 3 supernova shards.
+  bossRadius: 64,
+  bossHp: 3,
+  bossScore: 1500,
   shardRadius: 14,
   shardBaseScore: 50,
   supernovaScore: 500,
