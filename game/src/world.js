@@ -21,6 +21,10 @@ export function createWorld(seed) {
     combo: 0,
     comboTimer: 0,
     shardsCollected: 0,
+    waveCollected: 0,
+    shardTotal: 0,
+    bestCombo: 0,
+    minesCleared: 0,
     shardsSincePulse: 0,
     pulseCharges: CONFIG.pulseChargesMax,
     dashCooldown: 0,
@@ -37,6 +41,7 @@ export function createWorld(seed) {
     mines: [],
     wraiths: [],
     powerups: [],
+    boss: null, // MOTHERLODE boss asteroid, every 5th wave (null otherwise)
     magnetT: 0,
     shield: false,
     doubleT: 0,
@@ -121,11 +126,26 @@ function spawnPowerup(world, rng) {
   });
 }
 
+function spawnBoss(world, rng) {
+  const verts = [];
+  const n = 9;
+  for (let k = 0; k < n; k++) verts.push(range(rng, 0.75, 1.1));
+  world.boss = {
+    x: CONFIG.width * 0.68, y: 380, r: CONFIG.bossRadius,
+    hp: CONFIG.bossHp, maxHp: CONFIG.bossHp,
+    vx: range(rng, -10, 10), vy: range(rng, -8, 8),
+    rot: rng() * Math.PI * 2, vr: range(rng, -0.12, 0.12),
+    verts, phase: rng() * Math.PI * 2,
+  };
+}
+
 export function startWave(world, rng, audio) {
   const w = world.wave;
   const shardCount = CONFIG.baseShards + (w - 1) * CONFIG.shardsPerWave;
   const mineCount = CONFIG.baseMines + (w - 1) * CONFIG.minesPerWave;
   const wraithCount = Math.min(6, CONFIG.baseWraiths + (w - 1) * CONFIG.wraithsPerWave);
+  world.shardTotal = shardCount;
+  world.waveCollected = 0;
   world.shards = [];
   world.mines = [];
   world.wraiths = [];
@@ -134,10 +154,12 @@ export function startWave(world, rng, audio) {
   for (let i = 0; i < mineCount; i++) spawnMine(world, rng);
   for (let i = 0; i < wraithCount; i++) spawnWraith(world, rng, CONFIG.wraithBaseSpeed + (w - 1) * 12);
   spawnPowerup(world, rng);
+  world.boss = null;
+  if (w % 5 === 0) spawnBoss(world, rng);
   world.banner = `WAVE ${w}`;
   world.bannerSub = w === 1
     ? 'Collect every starshard — dodge the mines'
-    : `${shardCount} shards · ${mineCount} mines · ${wraithCount} wraiths`;
+    : `${shardCount} shards · ${mineCount} mines · ${wraithCount} wraiths${w % 5 === 0 ? ' · MOTHERLODE' : ''}`;
   world.bannerT = 2.4;
 }
 
@@ -148,6 +170,8 @@ export function startGame(world, rng, audio) {
   world.combo = 0;
   world.comboTimer = 0;
   world.shardsCollected = 0;
+  world.bestCombo = 0;
+  world.minesCleared = 0;
   world.shardsSincePulse = 0;
   world.pulseCharges = CONFIG.pulseChargesMax;
   world.powerups = [];
@@ -186,7 +210,18 @@ function burst(world, x, y, color, n, speed) {
 }
 
 function floatText(world, x, y, text, color, big) {
-  world.floats.push({ x, y, text, color, life: 1.1, max: 1.1, big: !!big });
+  // Stack a new popup above any live one it would overlap, rescanning
+  // until the slot is clear, so score popups never print on top of
+  // each other even when several shards land in one burst.
+  let fy = y;
+  let moved = true;
+  while (moved) {
+    moved = false;
+    for (const f of world.floats) {
+      if (Math.abs(f.x - x) < 70 && Math.abs(f.y - fy) < 26) { fy -= 28; moved = true; }
+    }
+  }
+  world.floats.push({ x, y: fy, text, color, life: 1.1, max: 1.1, big: !!big });
 }
 
 function hurtPlayer(world, audio, reason) {
@@ -222,6 +257,7 @@ export function firePulse(world, audio) {
     if (d < CONFIG.pulseRadius + m.r) {
       burst(world, m.x, m.y, '#ffb347', 14, 240);
       world.score += CONFIG.mineScore * Math.max(1, world.combo);
+      world.minesCleared += 1;
       cleared++;
       return false;
     }
@@ -237,6 +273,31 @@ export function firePulse(world, audio) {
     }
     return true;
   });
+  // Boss: pulse blast cracks the MOTHERLODE — 3 hits, then it bursts into
+  // 1500 × combo and 3 supernova shards. Not counted in `cleared`.
+  if (world.boss) {
+    const b = world.boss;
+    const d = Math.hypot(b.x - p.x, b.y - p.y);
+    if (d < CONFIG.pulseRadius + b.r) {
+      b.hp -= 1;
+      burst(world, b.x, b.y, '#ffd94d', 20, 300);
+      if (b.hp <= 0) {
+        const value = CONFIG.bossScore * Math.max(1, world.combo);
+        world.score += value;
+        burst(world, b.x, b.y, '#ffd94d', 60, 520);
+        burst(world, b.x, b.y, '#ff5fd0', 30, 380);
+        for (let i = 0; i < 3; i++) {
+          world.shards.push({ x: b.x + range(Math.random, -70, 70), y: b.y + range(Math.random, -60, 60), r: 20, supernova: true, color: '#ffd94d', phase: Math.random() * Math.PI * 2, spin: 1.2 });
+        }
+        floatText(world, b.x, b.y - 60, `MOTHERLODE +${value}`, '#ffd94d', true);
+        world.boss = null;
+        if (audio) audio.supernova();
+      } else {
+        floatText(world, b.x, b.y - 60, `MOTHERLODE CRACK ${b.hp}/${b.maxHp}`, '#ffd94d', true);
+        if (audio) audio.pulse();
+      }
+    }
+  }
   burst(world, p.x, p.y, '#7df9ff', 30, 420);
   world.shake = Math.max(world.shake, 6);
   if (cleared > 0) floatText(world, p.x, p.y - 40, `PULSE +${cleared} cleared`, '#7df9ff', true);
@@ -265,6 +326,13 @@ export function updateWorld(world, input, rng, audio, dt) {
     if (rock.x > CONFIG.width + 60) rock.x = -50;
     if (rock.y < 40) rock.y = CONFIG.height + 50;
     if (rock.y > CONFIG.height + 60) rock.y = 50;
+  }
+  // Boss drifts and tumbles slowly, bouncing off the playfield edges.
+  if (world.boss) {
+    const b = world.boss;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vr * dt; b.phase += dt;
+    if (b.x < 120 || b.x > CONFIG.width - 120) b.vx *= -1;
+    if (b.y < 160 || b.y > CONFIG.height - 120) b.vy *= -1;
   }
   for (const pt of world.particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vx *= 0.96; pt.vy *= 0.96; pt.life -= dt; }
   world.particles = world.particles.filter((pt) => pt.life > 0);
@@ -365,11 +433,13 @@ export function updateWorld(world, input, rng, audio, dt) {
     const d = Math.hypot(s.x - px, s.y - py);
     if (d < s.r + CONFIG.playerRadius) {
       world.combo = Math.min(CONFIG.comboMax, world.combo + 1);
+      world.bestCombo = Math.max(world.bestCombo, world.combo);
       world.comboTimer = CONFIG.comboWindow;
       const mult = Math.max(1, world.combo) * (world.doubleT > 0 ? 2 : 1);
       const value = (s.supernova ? CONFIG.supernovaScore : CONFIG.shardBaseScore) * mult;
       world.score += value;
       world.shardsCollected += 1;
+      world.waveCollected += 1;
       world.shardsSincePulse += 1;
       burst(world, s.x, s.y, s.color, s.supernova ? 30 : 12, s.supernova ? 380 : 220);
       floatText(world, s.x, s.y - 18, `+${value}${mult > 1 ? ` ×${mult}` : ''}`, s.color, s.supernova);
