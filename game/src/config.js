@@ -18,11 +18,15 @@ export const CONFIG = {
   pulseRadius: 150,
   pulseChargesMax: 3,
   pulseRechargeShards: 6, // every N shards collected restores one charge
-  // Pickups
-  shardRadius: 11,
+  // Power-ups: one spawns each wave — MAGNET pulls shards in for 8s,
+  // SHIELD blocks the next hit, DOUBLE pays 2x score for 10s.
+  powerupDuration: { magnet: 8, double: 10 },
+  shardRadius: 14,
   shardBaseScore: 50,
   supernovaScore: 500,
   supernovaChance: 0.14,
+  // Asteroid field: decorative drifting rocks for depth (no collision).
+  rockCount: 12,
   comboWindow: 3.0, // seconds between pickups to keep the multiplier
   comboMax: 8,
   // Hazards
@@ -31,7 +35,7 @@ export const CONFIG = {
   wraithRadius: 20,
   wraithBaseSpeed: 95,
   // Waves: shards to collect, mines and wraiths added per wave.
-  baseShards: 7,
+  baseShards: 10,
   shardsPerWave: 2,
   baseMines: 4,
   minesPerWave: 2,

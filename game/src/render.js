@@ -9,7 +9,7 @@ function drawBackground(ctx, world) {
   ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
   for (const n of world.nebulae) {
     const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
-    g.addColorStop(0, `hsla(${n.hue}, 80%, 45%, 0.20)`);
+    g.addColorStop(0, `hsla(${n.hue}, 85%, 50%, 0.30)`);
     g.addColorStop(1, 'hsla(0, 0%, 0%, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
@@ -25,6 +25,37 @@ function drawBackground(ctx, world) {
   ctx.globalAlpha = 1;
 }
 
+function drawRock(ctx, rock) {
+  ctx.save();
+  ctx.translate(rock.x, rock.y);
+  ctx.rotate(rock.rot);
+  ctx.fillStyle = rock.shade;
+  ctx.strokeStyle = 'rgba(200,210,230,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  const n = rock.verts.length;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const rr = rock.r * rock.verts[i];
+    if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Crater dots + rim light so the rock reads as solid, not flat.
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.arc(-rock.r * 0.3, -rock.r * 0.15, rock.r * 0.18, 0, Math.PI * 2);
+  ctx.arc(rock.r * 0.25, rock.r * 0.3, rock.r * 0.13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.beginPath();
+  ctx.arc(-rock.r * 0.2, -rock.r * 0.35, rock.r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawShard(ctx, s) {
   const bob = Math.sin(s.phase) * 3;
   const y = s.y + bob;
@@ -32,7 +63,7 @@ function drawShard(ctx, s) {
   ctx.translate(s.x, y);
   ctx.rotate(Math.sin(s.phase * 0.5) * 0.25);
   ctx.shadowColor = s.color;
-  ctx.shadowBlur = 18;
+  ctx.shadowBlur = 26;
   ctx.fillStyle = s.color;
   const r = s.r;
   // Four-point star gem.
@@ -54,6 +85,53 @@ function drawShard(ctx, s) {
     ctx.beginPath();
     ctx.arc(0, 0, r + 7 + Math.sin(s.phase * 2) * 2, 0, Math.PI * 2);
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPowerup(ctx, pu) {
+  const bob = Math.sin(pu.phase) * 3;
+  ctx.save();
+  ctx.translate(pu.x, pu.y + bob);
+  ctx.shadowColor = pu.color;
+  ctx.shadowBlur = 22;
+  // Ring + icon per type: magnet = horseshoe, shield = hexagon, double = ×2 star.
+  ctx.strokeStyle = pu.color;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, pu.r + 4 + Math.sin(pu.phase * 2) * 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = pu.color;
+  ctx.strokeStyle = pu.color;
+  if (pu.type === 'magnet') {
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, -2, 10, Math.PI, 0);
+    ctx.moveTo(-10, -2); ctx.lineTo(-10, 8);
+    ctx.moveTo(10, -2); ctx.lineTo(10, 8);
+    ctx.stroke();
+    ctx.fillRect(-13, 8, 6, 5);
+    ctx.fillRect(7, 8, 6, 5);
+  } else if (pu.type === 'shield') {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      if (i === 0) ctx.moveTo(Math.cos(a) * 12, Math.sin(a) * 12);
+      else ctx.lineTo(Math.cos(a) * 12, Math.sin(a) * 12);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#0a0618';
+    ctx.font = '800 13px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('S', 0, 1);
+  } else {
+    ctx.font = '800 16px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('×2', 0, 1);
   }
   ctx.restore();
 }
@@ -244,6 +322,30 @@ function drawHud(ctx, world) {
   ctx.font = '600 12px "Segoe UI", sans-serif';
   ctx.fillText(`${world.shards.length} shards left`, CONFIG.width - 24, 58);
 
+  // Active power-up effects, bottom-left: MAGNET / SHIELD / DOUBLE ×2.
+  const effects = [];
+  if (world.magnetT > 0) effects.push({ label: `MAGNET ${Math.ceil(world.magnetT)}s`, color: '#ff5f5f' });
+  if (world.shield) effects.push({ label: 'SHIELD', color: '#5f8dff' });
+  if (world.doubleT > 0) effects.push({ label: `DOUBLE ×2 ${Math.ceil(world.doubleT)}s`, color: '#ffd94d' });
+  if (effects.length > 0) {
+    ctx.textAlign = 'left';
+    ctx.font = '800 15px "Segoe UI", sans-serif';
+    let ex = 24;
+    for (const ef of effects) {
+      const w = ctx.measureText(ef.label).width + 20;
+      ctx.fillStyle = 'rgba(5,8,20,0.72)';
+      ctx.beginPath();
+      ctx.roundRect(ex, CONFIG.height - 44, w, 28, 8);
+      ctx.fill();
+      ctx.strokeStyle = ef.color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = ef.color;
+      ctx.fillText(ef.label, ex + 10, CONFIG.height - 29);
+      ex += w + 10;
+    }
+  }
+
   // Combo meter under the score.
   if (world.combo > 1) {
     const frac = world.comboTimer / CONFIG.comboWindow;
@@ -328,8 +430,8 @@ function drawTitle(ctx, world) {
   }
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ff5fd0';
-  ctx.font = '700 18px "Segoe UI", sans-serif';
-  ctx.fillText('Golden supernova shards pay 500 × combo — if you dare.', CONFIG.width / 2, 545);
+  ctx.font = '700 17px "Segoe UI", sans-serif';
+  ctx.fillText('Supernova shards pay 500 × combo. Power-ups: MAGNET · SHIELD · DOUBLE ×2', CONFIG.width / 2, 545);
   const blink = Math.floor(world.time * 2) % 2 === 0;
   if (blink) {
     ctx.fillStyle = '#ffffff';
@@ -387,8 +489,10 @@ export function render(ctx, world) {
     ctx.translate((Math.random() - 0.5) * world.shake, (Math.random() - 0.5) * world.shake);
   }
   drawBackground(ctx, world);
+  for (const rock of world.rocks) drawRock(ctx, rock);
   // Pulse blast ring.
   for (const s of world.shards) drawShard(ctx, s);
+  for (const pu of world.powerups) drawPowerup(ctx, pu);
   for (const m of world.mines) drawMine(ctx, m);
   for (const w of world.wraiths) drawWraith(ctx, w);
   if (world.phase !== PHASES.TITLE) drawPlayer(ctx, world);

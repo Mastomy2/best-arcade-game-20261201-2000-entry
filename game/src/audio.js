@@ -49,6 +49,8 @@ export function createAudio() {
     hit() { tone(160, 0.35, 'square', 0.55, 50); },
     waveClear() { [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'triangle', 0.5), i * 90)); },
     gameOver() { [392, 311, 233, 175].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'triangle', 0.5), i * 140)); },
+    powerup() { [660, 880, 1320].forEach((f, i) => setTimeout(() => tone(f, 0.14, 'sine', 0.5), i * 70)); },
+    shieldBreak() { tone(300, 0.2, 'square', 0.5, 90); },
     start() { [262, 392, 523].forEach((f, i) => setTimeout(() => tone(f, 0.15, 'triangle', 0.45), i * 80)); },
   };
 }

@@ -36,17 +36,35 @@ export function createWorld(seed) {
     shards: [],
     mines: [],
     wraiths: [],
+    powerups: [],
+    magnetT: 0,
+    shield: false,
+    doubleT: 0,
     particles: [],
     floats: [],
     stars: [],
     nebulae: [],
   };
   // Parallax starfield + soft nebula blobs, fixed per seed.
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 280; i++) {
     world.stars.push({ x: rng() * CONFIG.width, y: rng() * CONFIG.height, z: range(rng, 0.3, 1), r: range(rng, 0.6, 2.2), tw: range(rng, 0, Math.PI * 2) });
   }
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 9; i++) {
     world.nebulae.push({ x: rng() * CONFIG.width, y: rng() * CONFIG.height, r: range(rng, 140, 320), hue: pick(rng, [265, 200, 320, 180]) });
+  }
+  // Asteroid field: decorative drifting rocks, slow tumble, no collision.
+  world.rocks = [];
+  for (let i = 0; i < CONFIG.rockCount; i++) {
+    const r = range(rng, 18, 46);
+    const verts = [];
+    const n = 7 + Math.floor(rng() * 3);
+    for (let k = 0; k < n; k++) verts.push(range(rng, 0.7, 1.15));
+    world.rocks.push({
+      x: range(rng, 40, CONFIG.width - 40), y: range(rng, 100, CONFIG.height - 40),
+      r, verts, rot: rng() * Math.PI * 2, vr: range(rng, -0.25, 0.25),
+      vx: range(rng, -8, 8), vy: range(rng, -6, 6),
+      shade: pick(rng, ['#5b6472', '#6e6a63', '#565d6e']),
+    });
   }
   return world;
 }
@@ -64,7 +82,7 @@ function farFromPlayer(world, rng, margin) {
 function spawnShard(world, rng, supernova) {
   const p = farFromPlayer(world, rng, 140);
   world.shards.push({
-    x: p.x, y: p.y, r: supernova ? 16 : CONFIG.shardRadius,
+    x: p.x, y: p.y, r: supernova ? 20 : CONFIG.shardRadius,
     supernova: !!supernova,
     color: supernova ? '#ffd94d' : pick(rng, SHARD_COLORS),
     phase: rng() * Math.PI * 2, spin: range(rng, 0.8, 1.6),
@@ -93,6 +111,16 @@ function spawnWraith(world, rng, speed) {
   });
 }
 
+function spawnPowerup(world, rng) {
+  const types = ['magnet', 'shield', 'double'];
+  const type = types[Math.floor(rng() * types.length)];
+  const p = farFromPlayer(world, rng, 200);
+  world.powerups.push({
+    x: p.x, y: p.y, r: 18, type, phase: rng() * Math.PI * 2,
+    color: type === 'magnet' ? '#ff5f5f' : type === 'shield' ? '#5f8dff' : '#ffd94d',
+  });
+}
+
 export function startWave(world, rng, audio) {
   const w = world.wave;
   const shardCount = CONFIG.baseShards + (w - 1) * CONFIG.shardsPerWave;
@@ -101,9 +129,11 @@ export function startWave(world, rng, audio) {
   world.shards = [];
   world.mines = [];
   world.wraiths = [];
+  world.powerups = [];
   for (let i = 0; i < shardCount; i++) spawnShard(world, rng, rng() < CONFIG.supernovaChance);
   for (let i = 0; i < mineCount; i++) spawnMine(world, rng);
   for (let i = 0; i < wraithCount; i++) spawnWraith(world, rng, CONFIG.wraithBaseSpeed + (w - 1) * 12);
+  spawnPowerup(world, rng);
   world.banner = `WAVE ${w}`;
   world.bannerSub = w === 1
     ? 'Collect every starshard — dodge the mines'
@@ -120,6 +150,10 @@ export function startGame(world, rng, audio) {
   world.shardsCollected = 0;
   world.shardsSincePulse = 0;
   world.pulseCharges = CONFIG.pulseChargesMax;
+  world.powerups = [];
+  world.magnetT = 0;
+  world.shield = false;
+  world.doubleT = 0;
   world.dashCooldown = 0;
   world.dashTime = 0;
   world.invuln = 0;
@@ -157,6 +191,16 @@ function floatText(world, x, y, text, color, big) {
 
 function hurtPlayer(world, audio, reason) {
   if (world.invuln > 0 || world.dashTime > 0) return;
+  // SHIELD power-up absorbs the hit instead of costing a hull.
+  if (world.shield) {
+    world.shield = false;
+    world.invuln = CONFIG.hitInvuln;
+    world.shake = 10;
+    burst(world, world.player.x, world.player.y, '#5f8dff', 26, 320);
+    floatText(world, world.player.x, world.player.y - 30, 'SHIELD SAVED YOU!', '#5f8dff', true);
+    if (audio) audio.shieldBreak();
+    return;
+  }
   world.lives -= 1;
   world.combo = 0;
   world.comboTimer = 0;
@@ -207,11 +251,21 @@ export function updateWorld(world, input, rng, audio, dt) {
   if (world.shake > 0) world.shake = Math.max(0, world.shake - CONFIG.shakeDecay * dt * 10);
   if (world.invuln > 0) world.invuln -= dt;
   if (world.dashCooldown > 0) world.dashCooldown -= dt;
+  if (world.magnetT > 0) world.magnetT -= dt;
+  if (world.doubleT > 0) world.doubleT -= dt;
   if (world.comboTimer > 0) {
     world.comboTimer -= dt;
     if (world.comboTimer <= 0) world.combo = 0;
   }
   // Particles and floating text always animate, even on title / game over.
+  // Asteroids drift and tumble in every phase too.
+  for (const rock of world.rocks) {
+    rock.x += rock.vx * dt; rock.y += rock.vy * dt; rock.rot += rock.vr * dt;
+    if (rock.x < -60) rock.x = CONFIG.width + 50;
+    if (rock.x > CONFIG.width + 60) rock.x = -50;
+    if (rock.y < 40) rock.y = CONFIG.height + 50;
+    if (rock.y > CONFIG.height + 60) rock.y = 50;
+  }
   for (const pt of world.particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vx *= 0.96; pt.vy *= 0.96; pt.life -= dt; }
   world.particles = world.particles.filter((pt) => pt.life > 0);
   for (const f of world.floats) { f.y -= 34 * dt; f.life -= dt; }
@@ -280,6 +334,30 @@ export function updateWorld(world, input, rng, audio, dt) {
   // Pulse blast on click.
   if (input.consumeClick()) firePulse(world, audio);
 
+  // --- Power-ups: bob, spin, collect; MAGNET pulls shards toward the skiff. ---
+  for (const pu of world.powerups) pu.phase += dt * 2;
+  if (world.magnetT > 0) {
+    for (const s of world.shards) {
+      const dx = p.x - s.x, dy = p.y - s.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1 && d < 300) { s.x += (dx / d) * 320 * dt; s.y += (dy / d) * 320 * dt; }
+    }
+  }
+  world.powerups = world.powerups.filter((pu) => {
+    const d = Math.hypot(pu.x - p.x, pu.y - p.y);
+    if (d < pu.r + CONFIG.playerRadius) {
+      if (pu.type === 'magnet') { world.magnetT = CONFIG.powerupDuration.magnet; world.message = 'MAGNET ACTIVE — shards fly to you!'; }
+      else if (pu.type === 'shield') { world.shield = true; world.message = 'SHIELD UP — one free hit!'; }
+      else { world.doubleT = CONFIG.powerupDuration.double; world.message = 'DOUBLE SCORE ×2 for 10s!'; }
+      world.messageT = 2.0;
+      burst(world, pu.x, pu.y, pu.color, 24, 300);
+      floatText(world, pu.x, pu.y - 20, pu.type.toUpperCase() + '!', pu.color, true);
+      if (audio) audio.powerup();
+      return false;
+    }
+    return true;
+  });
+
   // --- Shards: bob, spin, collect. ---
   for (const s of world.shards) s.phase += dt * s.spin * 2;
   const px = p.x, py = p.y;
@@ -288,7 +366,7 @@ export function updateWorld(world, input, rng, audio, dt) {
     if (d < s.r + CONFIG.playerRadius) {
       world.combo = Math.min(CONFIG.comboMax, world.combo + 1);
       world.comboTimer = CONFIG.comboWindow;
-      const mult = Math.max(1, world.combo);
+      const mult = Math.max(1, world.combo) * (world.doubleT > 0 ? 2 : 1);
       const value = (s.supernova ? CONFIG.supernovaScore : CONFIG.shardBaseScore) * mult;
       world.score += value;
       world.shardsCollected += 1;
