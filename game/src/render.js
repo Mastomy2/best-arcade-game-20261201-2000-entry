@@ -201,16 +201,74 @@ function drawWraith(ctx, w) {
   ctx.restore();
 }
 
+function drawBoss(ctx, boss) {
+  ctx.save();
+  ctx.translate(boss.x, boss.y);
+  ctx.rotate(boss.rot);
+  ctx.shadowColor = '#ffd94d';
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = '#4a4238';
+  ctx.strokeStyle = 'rgba(255,217,77,0.8)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  const n = boss.verts.length;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const rr = boss.r * boss.verts[i];
+    if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // Gold veins: glowing cracks across the rock.
+  ctx.strokeStyle = 'rgba(255,217,77,0.9)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-boss.r * 0.5, -boss.r * 0.2);
+  ctx.lineTo(-boss.r * 0.1, boss.r * 0.15);
+  ctx.lineTo(boss.r * 0.35, -boss.r * 0.25);
+  ctx.moveTo(boss.r * 0.1, boss.r * 0.45);
+  ctx.lineTo(boss.r * 0.45, boss.r * 0.1);
+  ctx.stroke();
+  // Molten core, pulsing.
+  ctx.fillStyle = '#ffd94d';
+  ctx.beginPath();
+  ctx.arc(0, 0, 12 + Math.sin(boss.phase * 2) * 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  // HP bar + label above the boss (unrotated, always readable).
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd94d';
+  ctx.font = '800 15px "Segoe UI", sans-serif';
+  ctx.fillText('MOTHERLODE', boss.x, boss.y - boss.r - 26);
+  const bw = 110;
+  ctx.fillStyle = 'rgba(5,8,20,0.72)';
+  ctx.fillRect(boss.x - bw / 2, boss.y - boss.r - 20, bw, 9);
+  ctx.fillStyle = '#ffd94d';
+  ctx.fillRect(boss.x - bw / 2, boss.y - boss.r - 20, bw * (boss.hp / boss.maxHp), 9);
+  ctx.strokeStyle = 'rgba(255,217,77,0.7)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(boss.x - bw / 2, boss.y - boss.r - 20, bw, 9);
+  ctx.restore();
+}
+
 function drawPlayer(ctx, world) {
   const p = world.player;
   ctx.save();
   ctx.translate(p.x, p.y);
   const blink = world.invuln > 0 && Math.floor(world.time * 14) % 2 === 0;
   ctx.globalAlpha = blink ? 0.35 : 1;
+  // The skiff renders 1.35x its collision radius so the player reads
+  // instantly at a glance; the hitbox stays playerRadius (generous).
+  ctx.rotate(p.angle);
+  ctx.save();
+  ctx.scale(1.35, 1.35);
   // Engine flame when thrusting.
   if (p.thrust > 0) {
     const fl = 16 + Math.random() * 10;
-    ctx.rotate(p.angle);
     ctx.fillStyle = '#ff9d2e';
     ctx.shadowColor = '#ff9d2e';
     ctx.shadowBlur = 16;
@@ -220,9 +278,7 @@ function drawPlayer(ctx, world) {
     ctx.lineTo(-14, 6);
     ctx.closePath();
     ctx.fill();
-    ctx.rotate(-p.angle);
   }
-  ctx.rotate(p.angle);
   ctx.shadowColor = '#7df9ff';
   ctx.shadowBlur = 18;
   ctx.fillStyle = '#0e2a33';
@@ -243,14 +299,15 @@ function drawPlayer(ctx, world) {
   ctx.arc(2, 0, 4, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  // Dash cooldown ring under the ship.
+  ctx.restore();
+  // Dash cooldown ring under the ship (widened for the bigger hull).
   if (world.dashCooldown > 0) {
     const frac = 1 - world.dashCooldown / CONFIG.dashCooldown;
     ctx.save();
     ctx.strokeStyle = 'rgba(125,249,255,0.7)';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 26, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    ctx.arc(p.x, p.y, 34, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -307,6 +364,22 @@ function drawHud(ctx, world) {
     ctx.fillStyle = '#8fa8c8';
     ctx.font = '600 12px "Segoe UI", sans-serif';
     ctx.fillText(`BEST ${world.best}`, CONFIG.width / 2, 58);
+  }
+
+  // Wave progress: shards salvaged this wave vs the wave total — a thin
+  // bar under the top bar so the player always sees how close the wave
+  // is to clearing.
+  if (world.shardTotal > 0) {
+    const frac = Math.min(1, world.waveCollected / world.shardTotal);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#8fa8c8';
+    ctx.font = '700 11px "Segoe UI", sans-serif';
+    ctx.fillText(`SHARDS ${world.waveCollected}/${world.shardTotal}`, 478, 71);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(490, 68, 300, 6);
+    ctx.fillStyle = '#7df9ff';
+    ctx.fillRect(490, 68, 300 * frac, 6);
+    ctx.textAlign = 'center';
   }
 
   // Wave top-right.
@@ -373,14 +446,16 @@ function drawBanner(ctx, world) {
   ctx.globalAlpha = alpha;
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 54px "Segoe UI", sans-serif';
+  // High on the screen (y 200/240) so the banner never covers the ship
+  // and the action at the playfield center.
+  ctx.font = '800 46px "Segoe UI", sans-serif';
   ctx.shadowColor = '#7df9ff';
   ctx.shadowBlur = 24;
-  ctx.fillText(world.banner, CONFIG.width / 2, CONFIG.height / 2 - 60);
+  ctx.fillText(world.banner, CONFIG.width / 2, 200);
   ctx.shadowBlur = 0;
   ctx.fillStyle = '#cfe8ff';
   ctx.font = '600 20px "Segoe UI", sans-serif';
-  ctx.fillText(world.bannerSub, CONFIG.width / 2, CONFIG.height / 2 - 20);
+  ctx.fillText(world.bannerSub, CONFIG.width / 2, 240);
   ctx.restore();
 }
 
@@ -463,6 +538,9 @@ function drawGameOver(ctx, world) {
   ctx.fillStyle = '#cfe8ff';
   ctx.font = '600 18px "Segoe UI", sans-serif';
   ctx.fillText(`BEST ${world.best}`, CONFIG.width / 2, 460);
+  ctx.fillStyle = '#8fa8c8';
+  ctx.font = '600 16px "Segoe UI", sans-serif';
+  ctx.fillText(`BEST COMBO ×${world.bestCombo}  ·  MINES CLEARED ${world.minesCleared}`, CONFIG.width / 2, 495);
   const blink = Math.floor(world.time * 2) % 2 === 0;
   if (blink) {
     ctx.fillStyle = '#ffffff';
@@ -495,6 +573,7 @@ export function render(ctx, world) {
   for (const pu of world.powerups) drawPowerup(ctx, pu);
   for (const m of world.mines) drawMine(ctx, m);
   for (const w of world.wraiths) drawWraith(ctx, w);
+  if (world.boss) drawBoss(ctx, world.boss);
   if (world.phase !== PHASES.TITLE) drawPlayer(ctx, world);
   // Particles.
   for (const pt of world.particles) {
