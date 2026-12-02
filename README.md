@@ -22,6 +22,7 @@ Open `game/index.html` from any static server (or run `node serve.ts` and open h
 ## The arcade loop
 
 - **Harvest:** every starshard is worth 50 × your combo multiplier. Pick up shards within 3 seconds of each other to raise the combo up to ×8 — take a hit and it resets.
+- **Power-ups:** one spawns every wave — MAGNET pulls shards to you for 8s, SHIELD blocks the next hit, DOUBLE pays 2× score for 10s.
 - **Risk pays:** golden supernova shards are worth 500 × combo, but they spawn where the mines are thickest.
 - **Pulse:** click to blast mines and wraiths in a radius. 3 charges; every 6 shards collected restores one.
 - **Waves:** clear every shard to bank a wave bonus and face the next wave — more shards, more mines, faster wraiths.
